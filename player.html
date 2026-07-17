@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LOOP</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@300&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --ember: #ff4d00;
+    --ember-dim: #cc3d00;
+    --void: #0a0a0a;
+    --smoke: #1a1a1a;
+    --ash: #888;
+  }
+
+  body {
+    background: var(--void);
+    color: #fff;
+    font-family: 'JetBrains Mono', monospace;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: crosshair;
+    user-select: none;
+  }
+
+  #scene {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  video {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 100%; height: 100%;
+    object-fit: contain;
+    background: #000;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+
+  video.loaded { opacity: 1; }
+
+  /* --- Drop zone --- */
+  #dropzone {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    transition: opacity 0.3s ease;
+  }
+
+  #dropzone.hidden { opacity: 0; pointer-events: none; }
+
+  .drop-ring {
+    width: 260px; height: 260px;
+    border: 2px dashed var(--ember);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    animation: pulse 2.5s ease-in-out infinite;
+  }
+
+  .drop-ring::before {
+    content: '';
+    position: absolute;
+    inset: -30px;
+    border: 1px solid rgba(255,77,0,0.15);
+    border-radius: 50%;
+    animation: pulse 2.5s ease-in-out infinite 0.3s;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.06); opacity: 0.6; }
+  }
+
+  .drop-label {
+    text-align: center;
+  }
+
+  .drop-label h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2.4rem;
+    letter-spacing: 0.3em;
+    color: var(--ember);
+  }
+
+  .drop-label p {
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    color: var(--ash);
+    margin-top: 10px;
+  }
+
+  #fileinput { display: none; }
+
+  /* --- Controls overlay --- */
+  #controls {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(transparent, rgba(0,0,0,0.85));
+    z-index: 5;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    pointer-events: none;
+  }
+
+  #controls.visible { opacity: 1; pointer-events: auto; }
+
+  .ctrl-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ash);
+  }
+
+  .ctrl-filename {
+    font-size: 0.65rem;
+    color: var(--ember);
+    letter-spacing: 0.1em;
+    max-width: 50vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ctrl-right {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  /* Scrub bar */
+  #scrub {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 180px;
+    height: 3px;
+    background: var(--smoke);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+    transition: height 0.15s;
+  }
+
+  #scrub:hover { height: 5px; }
+
+  #scrub::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    background: var(--ember);
+    border-radius: 50%;
+    border: none;
+    box-shadow: 0 0 8px rgba(255,77,0,0.6);
+    cursor: grab;
+  }
+
+  #scrub::-moz-range-thumb {
+    width: 12px; height: 12px;
+    background: var(--ember);
+    border-radius: 50%;
+    border: none;
+  }
+
+  .btn {
+    background: none;
+    border: 1px solid rgba(255,77,0,0.3);
+    color: var(--ember);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 0.15em;
+    padding: 5px 12px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .btn:hover {
+    background: rgba(255,77,0,0.1);
+    border-color: var(--ember);
+  }
+
+  /* Drag-over flash */
+  body.drag-over::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: rgba(255,77,0,0.06);
+    border: 3px solid var(--ember);
+    z-index: 100;
+    pointer-events: none;
+    animation: flashIn 0.25s ease-out;
+  }
+
+  @keyframes flashIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* Grain overlay */
+  #grain {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 128px;
+  }
+</style>
+</head>
+<body>
+
+<div id="scene">
+  <video id="video" loop muted playsinline preload="auto"></video>
+
+  <div id="dropzone">
+    <div class="drop-ring" onclick="document.getElementById('fileinput').click()">
+      <div class="drop-label">
+        <h1>DROP</h1>
+        <p>or click to select &bull; mp4 webm mkv mov avi</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <span class="ctrl-filename" id="fname"></span>
+    <div class="ctrl-right">
+      <input type="range" id="scrub" min="0" max="100" step="0.1" value="0">
+      <button class="btn" id="btn-play">Pause</button>
+      <button class="btn" id="btn-new">New File</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="fileinput" accept="video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,video/x-msvideo,video/x-flv,video/x-ms-wmv,video/3gpp,video/*">
+
+<div id="grain"></div>
+
+<script>
+const video     = document.getElementById('video');
+const dropzone  = document.getElementById('dropzone');
+const controls  = document.getElementById('controls');
+const scrub     = document.getElementById('scrub');
+const fname     = document.getElementById('fname');
+const btnPlay   = document.getElementById('btn-play');
+const btnNew    = document.getElementById('btn-new');
+const fileinput = document.getElementById('fileinput');
+
+let objectURL = null;
+let scrubbing = false;
+const VIDEO_EXTS = /\.(mp4|webm|mkv|mov|avi|ogg|ogv|m4v|3gp|flv|wmv)$/i;
+
+function isVideoFile(file) {
+  if (file.type.startsWith('video/')) return true;
+  return VIDEO_EXTS.test(file.name);
+}
+
+/* ---------- helpers ---------- */
+function loadFile(file) {
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  objectURL = URL.createObjectURL(file);
+  video.src = objectURL;
+  video.load();
+  fname.textContent = file.name;
+
+  video.onloadeddata = () => {
+    video.classList.add('loaded');
+    dropzone.classList.add('hidden');
+    controls.classList.add('visible');
+    video.play().catch(() => {});
+  };
+}
+
+/* Smooth loop: jump near start when close to end */
+video.addEventListener('timeupdate', () => {
+  if (scrubbing || !video.duration) return;
+  scrub.value = (video.currentTime / video.duration) * 100;
+
+  // Pre-seek to avoid stutter at loop point
+  if (video.duration - video.currentTime < 0.15) {
+    video.currentTime = 0;
+  }
+});
+
+/* ---------- drag & drop ---------- */
+document.addEventListener('dragenter', e => { e.preventDefault(); document.body.classList.add('drag-over'); });
+document.addEventListener('dragover',  e => e.preventDefault());
+document.addEventListener('dragleave', e => {
+  if (e.relatedTarget === null) document.body.classList.remove('drag-over');
+});
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  document.body.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file && isVideoFile(file)) loadFile(file);
+});
+
+fileinput.addEventListener('change', () => {
+  if (fileinput.files[0]) loadFile(fileinput.files[0]);
+});
+
+/* ---------- scrub ---------- */
+scrub.addEventListener('input', () => {
+  scrubbing = true;
+  video.currentTime = (scrub.value / 100) * video.duration;
+});
+scrub.addEventListener('change', () => { scrubbing = false; });
+
+/* ---------- play / pause ---------- */
+btnPlay.addEventListener('click', () => {
+  if (video.paused) { video.play(); btnPlay.textContent = 'Pause'; }
+  else              { video.pause(); btnPlay.textContent = 'Play'; }
+});
+
+video.addEventListener('play',  () => { btnPlay.textContent = 'Pause'; });
+video.addEventListener('pause', () => { btnPlay.textContent = 'Play'; });
+
+/* ---------- new file ---------- */
+btnNew.addEventListener('click', () => {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  video.classList.remove('loaded');
+  dropzone.classList.remove('hidden');
+  controls.classList.remove('visible');
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  fileinput.value = '';
+});
+</script>
+</body>
+</html>
